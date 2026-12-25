@@ -1451,6 +1451,14 @@ class TestNumpyDelta:
 
 class TestDeltaOther:
 
+    def test_iterable_item_added_insert_into_tuple(self):
+        t1 = (1, 1)
+        t2 = (0, 1, 1)
+        assert t1 + Delta(DeepDiff(t1, t2)) == t2
+        n1 = {'a': (1, 1)}
+        n2 = {'a': (0, 1, 1)}
+        assert n1 + Delta(DeepDiff(n1, n2)) == n2
+
     def test_list_ignore_order_various_deltas1(self):
         t1 = [5, 1, 3, 1, 4, 4, 6]
         t2 = [7, 4, 4, 1, 3, 4, 8]

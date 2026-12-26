@@ -15,9 +15,9 @@ from copy import deepcopy
 from math import isclose as is_close
 from typing import List, Dict, Callable, Union, Any, Pattern, Tuple, Optional, Set, FrozenSet, TYPE_CHECKING, Protocol, Literal, cast
 from collections.abc import Mapping, Iterable, Sequence
-from collections import defaultdict
+from collections import defaultdict, deque
 from inspect import getmembers
-from itertools import zip_longest
+from itertools import zip_longest, islice as itertools_islice
 from functools import lru_cache
 from deepdiff.helper import (strings, bytes_type, numbers, uuids, ListItemRemovedOrAdded, notpresent, not_found,
                              IndexedHash, unprocessed, add_to_frozen_set, basic_types,
@@ -907,8 +907,9 @@ class DeepDiff(ResultDict, SerializationMixin, DistanceMixin, DeepDiffProtocol, 
                 zip_longest(
                     level.t1, level.t2, fillvalue=ListItemRemovedOrAdded))]
         else:
-            t1_chunk = level.t1[t1_from_index:t1_to_index]
-            t2_chunk = level.t2[t2_from_index:t2_to_index]
+            # deque does not support slicing
+            t1_chunk = list(itertools_islice(level.t1, t1_from_index, t1_to_index)) if isinstance(level.t1, deque) else level.t1[t1_from_index:t1_to_index]
+            t2_chunk = list(itertools_islice(level.t2, t2_from_index, t2_to_index)) if isinstance(level.t2, deque) else level.t2[t2_from_index:t2_to_index]
             return [((i + t1_from_index, i + t2_from_index), (x, y)) for i, (x, y) in enumerate(
                 zip_longest(
                     t1_chunk, t2_chunk, fillvalue=ListItemRemovedOrAdded))]
@@ -1146,7 +1147,11 @@ class DeepDiff(ResultDict, SerializationMixin, DistanceMixin, DeepDiffProtocol, 
         self, level, local_tree, parents_ids=frozenset(), _original_type=None, child_relationship_class=None,
     ):
 
-        seq = difflib.SequenceMatcher(isjunk=None, a=level.t1, b=level.t2, autojunk=False)
+        # deque does not support slicing, which difflib/opcode consumers need
+        t1 = list(level.t1) if isinstance(level.t1, deque) else level.t1
+        t2 = list(level.t2) if isinstance(level.t2, deque) else level.t2
+
+        seq = difflib.SequenceMatcher(isjunk=None, a=t1, b=t2, autojunk=False)
 
         opcodes = seq.get_opcodes()
         opcodes_with_values = []
@@ -1164,8 +1169,8 @@ class DeepDiff(ResultDict, SerializationMixin, DistanceMixin, DeepDiffProtocol, 
                 # for such pairs so that type changes are reported for iterable items
                 # the same way they are for scalars and dict values (issue #605).
                 for index in range(t1_to_index - t1_from_index):
-                    x = level.t1[t1_from_index + index]
-                    y = level.t2[t2_from_index + index]
+                    x = t1[t1_from_index + index]
+                    y = t2[t2_from_index + index]
                     if get_type(x) != get_type(y):
                         change_level = level.branch_deeper(
                             x,
@@ -1177,12 +1182,12 @@ class DeepDiff(ResultDict, SerializationMixin, DistanceMixin, DeepDiffProtocol, 
                         self._diff(change_level, parents_ids, local_tree=local_tree)
                 continue
             # print('{:7}   t1[{}:{}] --> t2[{}:{}] {!r:>8} --> {!r}'.format(
-            #     tag, t1_from_index, t1_to_index, t2_from_index, t2_to_index, level.t1[t1_from_index:t1_to_index], level.t2[t2_from_index:t2_to_index]))
+            #     tag, t1_from_index, t1_to_index, t2_from_index, t2_to_index, t1[t1_from_index:t1_to_index], t2[t2_from_index:t2_to_index]))
 
             opcodes_with_values.append(Opcode(
                 tag, t1_from_index, t1_to_index, t2_from_index, t2_to_index,
-                old_values = level.t1[t1_from_index: t1_to_index],
-                new_values = level.t2[t2_from_index: t2_to_index],
+                old_values = t1[t1_from_index: t1_to_index],
+                new_values = t2[t2_from_index: t2_to_index],
             ))
 
             if tag == 'replace':
@@ -1193,7 +1198,7 @@ class DeepDiff(ResultDict, SerializationMixin, DistanceMixin, DeepDiffProtocol, 
                     t2_from_index=t2_from_index, t2_to_index=t2_to_index,
                 )
             elif tag == 'delete':
-                for index, x in enumerate(level.t1[t1_from_index:t1_to_index]):
+                for index, x in enumerate(t1[t1_from_index:t1_to_index]):
                     change_level = level.branch_deeper(
                         x,
                         notpresent,
@@ -1203,7 +1208,7 @@ class DeepDiff(ResultDict, SerializationMixin, DistanceMixin, DeepDiffProtocol, 
                     )
                     self._report_result('iterable_item_removed', change_level, local_tree=local_tree)
             elif tag == 'insert':
-                for index, y in enumerate(level.t2[t2_from_index:t2_to_index]):
+                for index, y in enumerate(t2[t2_from_index:t2_to_index]):
                     change_level = level.branch_deeper(
                         notpresent,
                         y,

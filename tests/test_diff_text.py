@@ -2333,3 +2333,23 @@ class TestDeepDiffText:
         key = list(changes.keys())[0]
         assert "int:" not in key
         assert "[33]" in key or "['33']" in key
+
+
+def test_diff_deque_does_not_raise():
+    from collections import deque
+    diff = DeepDiff(deque([1, 2, 3]), deque([1, 2, 4]))
+    assert diff == {'values_changed': {'root[2]': {'new_value': 4, 'old_value': 3}}}
+
+
+def test_deque_difflib_insert_delete_no_slice_typeerror():
+    from collections import deque
+    diff = DeepDiff(deque([1, 2, 3, 4]), deque([1, 3, 4, 5]))
+    assert diff == {
+        'iterable_item_removed': {'root[1]': 2},
+        'iterable_item_added': {'root[3]': 5},
+    }
+
+
+def test_deque_equal_no_diff():
+    from collections import deque
+    assert DeepDiff(deque([1, 2]), deque([1, 2])) == {}

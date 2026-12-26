@@ -555,7 +555,7 @@ def load_path_content(path, file_type=None):
         except ImportError:  # pragma: no cover.
             import csv
             with open(path, 'r') as the_file:
-                content = list(csv.DictReader(the_file))
+                content = list(csv.DictReader(the_file, delimiter='\t' if file_type == 'tsv' else ','))
 
         logger.info(f"NOTE: CSV content was empty in {path}")
 
